@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ثبت دلیل غیبت</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Tahoma,Vazirmatn,sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding:16px;color:#1f2937}
+  .card{background:#fff;max-width:520px;margin:20px auto;border-radius:18px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+  h1{font-size:18px;margin:0 0 6px;color:#1e3a8a}
+  .sub{font-size:13px;color:#555;margin-bottom:14px;line-height:1.8}
+  .date{background:#eef2ff;color:#1e3a8a;padding:8px 12px;border-radius:10px;font-weight:700;font-size:14px;display:inline-block;margin-bottom:8px}
+  label{display:block;font-weight:700;font-size:13px;margin:12px 0 6px}
+  input[type=text],textarea{width:100%;padding:12px;border:2px solid #e5e7eb;border-radius:12px;font-size:15px;font-family:inherit}
+  input:focus,textarea:focus{outline:none;border-color:#667eea}
+  .btn{width:100%;margin-top:14px;padding:14px;border:none;border-radius:12px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  .btn:disabled{opacity:.6}
+  .msg{margin-top:12px;padding:12px;border-radius:12px;font-size:14px;display:none;text-align:center;font-weight:700;line-height:1.8}
+  .ok{background:#d1fae5;color:#065f46;display:block!important}
+  .err{background:#fee2e2;color:#991b1b;display:block!important}
+  .info{background:#fef3c7;color:#92400e;display:block!important}
+  .student{background:#f1f5f9;border-radius:12px;padding:12px;margin-top:14px;font-size:15px;font-weight:700;text-align:center}
+  .reasons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .reasons label{display:flex;align-items:center;gap:8px;margin:0;padding:10px;border:2px solid #e5e7eb;border-radius:12px;font-weight:600;font-size:14px;cursor:pointer}
+  .reasons input{accent-color:#667eea;width:18px;height:18px}
+  .reasons label:has(input:checked){border-color:#667eea;background:#eef2ff}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>📨 ثبت دلیل غیبت</h1>
+  <div class="sub">کد ملی دانش‌آموز را وارد کنید. اگر برای این تاریخ غیبت ثبت شده باشد، می‌توانید دلیل غیبت را انتخاب کنید.</div>
+  <div id="dateBox"></div>
+
+  <div id="step1">
+    <label for="nid">کد ملی دانش‌آموز</label>
+    <input type="text" id="nid" inputmode="numeric" maxlength="10" placeholder="مثلاً 0012345678">
+    <button class="btn" id="checkBtn" onclick="checkNid()">بررسی</button>
+  </div>
+
+  <div id="step2" class="hide">
+    <div class="student" id="studentName"></div>
+    <label>دلیل غیبت</label>
+    <div class="reasons">
+      <label><input type="radio" name="reason" value="آنفلوانزا"> 🤒 آنفلوانزا</label>
+      <label><input type="radio" name="reason" value="سرماخوردگی"> 🤧 سرماخوردگی</label>
+      <label><input type="radio" name="reason" value="تب"> 🌡️ تب</label>
+      <label><input type="radio" name="reason" value="بیماری گوارشی"> 🤢 بیماری گوارشی</label>
+      <label><input type="radio" name="reason" value="مراجعه به پزشک"> 🏥 مراجعه به پزشک</label>
+      <label><input type="radio" name="reason" value="مشکل ایاب و ذهاب"> 🚌 مشکل ایاب و ذهاب</label>
+      <label><input type="radio" name="reason" value="مسافرت یا مراسم خانوادگی"> 🧳 مسافرت / مراسم</label>
+      <label><input type="radio" name="reason" value="سایر"> 📌 سایر</label>
+    </div>
+    <label for="note">توضیح (اختیاری)</label>
+    <textarea id="note" rows="2" placeholder="توضیح کوتاه..."></textarea>
+    <button class="btn" id="sendBtn" onclick="sendReason()">ثبت دلیل غیبت</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+// آدرس Web App دفتر انضباطی
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxlprCEWZgiDGoH0GGhbZqQknwzB2Ga5_1D6PKkIQ1_7JEJ6U3yr9ahFqo7O0xKsxeqzg/exec';
+const DATE = new URLSearchParams(location.search).get('d') || '';
+let FOUND = null;
+
+function toEn(s){
+  return String(s||'').replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));
+}
+function show(type, text){
+  const m=document.getElementById('msg');
+  m.className='msg '+type; m.textContent=text;
+}
+function post(body){
+  return fetch(SHEET_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)}).then(r=>r.json());
+}
+(function init(){
+  document.getElementById('dateBox').innerHTML = DATE
+    ? '<span class="date">تاریخ غیبت: '+DATE+'</span>'
+    : '<span class="date" style="background:#fee2e2;color:#991b1b">تاریخ مشخص نیست؛ لطفاً از لینکی که مدرسه فرستاده استفاده کنید</span>';
+})();
+
+async function checkNid(){
+  show('', '');
+  const nid = toEn(document.getElementById('nid').value).replace(/\D/g,'');
+  if(!DATE){ show('err','لینک معتبر نیست'); return; }
+  if(!/^\d{10}$/.test(nid)){ show('err','کد ملی باید ۱۰ رقم باشد'); return; }
+  const btn=document.getElementById('checkBtn'); btn.disabled=true; btn.textContent='در حال بررسی...';
+  try{
+    const j = await post({action:'checkAbsence', date:DATE, nationalId:nid});
+    if(j.success && j.found){
+      FOUND = {nationalId:nid, name:j.name, family:j.family, grade:j.grade, classNum:j.classNum};
+      document.getElementById('studentName').textContent = 'دانش‌آموز: '+j.name+' '+j.family+' – پایه '+j.grade+' کلاس '+j.classNum;
+      document.getElementById('step1').classList.add('hide');
+      document.getElementById('step2').classList.remove('hide');
+      if(j.reason){ show('info','دلیل قبلی ثبت شده: '+j.reason+'. در صورت نیاز می‌توانید آن را تغییر دهید.'); }
+    } else {
+      show('err', 'برای این کد ملی در تاریخ '+DATE+' غیبتی برای شما ثبت نشده است.');
+    }
+  }catch(e){
+    show('err','خطا در ارتباط با سرور. دوباره تلاش کنید.');
+  }
+  btn.disabled=false; btn.textContent='بررسی';
+}
+
+async function sendReason(){
+  const r=document.querySelector('input[name=reason]:checked');
+  if(!r){ show('err','لطفاً یک دلیل انتخاب کنید'); return; }
+  const note=document.getElementById('note').value.trim();
+  const btn=document.getElementById('sendBtn'); btn.disabled=true; btn.textContent='در حال ثبت...';
+  try{
+    const j = await post({action:'saveAbsenceReason', date:DATE, nationalId:FOUND.nationalId,
+      name:FOUND.name, family:FOUND.family, reason:r.value, note:note, time:new Date().toLocaleString('fa-IR')});
+    if(j.success){
+      show('ok','✅ دلیل غیبت ثبت شد. ممنون از همراهی شما.');
+      btn.textContent='ثبت شد';
+    } else {
+      show('err', j.message || 'خطا در ثبت');
+      btn.disabled=false; btn.textContent='ثبت دلیل غیبت';
+    }
+  }catch(e){
+    show('err','خطا در ارتباط با سرور. دوباره تلاش کنید.');
+    btn.disabled=false; btn.textContent='ثبت دلیل غیبت';
+  }
+}
+</script>
+</body>
+</html>
